@@ -1,0 +1,327 @@
+#include <iostream>
+#include <vector>
+#include <iomanip>
+#include <stdexcept>
+
+/**
+ * Structure to represent a non-zero element in the sparse matrix
+ * Contains row index, column index, and the value
+ */
+struct Element {
+    int row;
+    int col;
+    int value;
+    
+    Element() : row(0), col(0), value(0) {}
+    Element(int r, int c, int v) : row(r), col(c), value(v) {}
+};
+
+/**
+ * Sparse Matrix class using array-based implementation
+ * Stores only non-zero elements to save space
+ */
+class SparseMatrix {
+private:
+    std::vector<Element> elements;  // Array to store non-zero elements
+    int rows;                       // Number of rows in the matrix
+    int cols;                       // Number of columns in the matrix
+    int nonZeroCount;              // Count of non-zero elements
+
+public:
+    /**
+     * Constructor to initialize sparse matrix
+     * @param r Number of rows
+     * @param c Number of columns
+     */
+    SparseMatrix(int r, int c) : rows(r), cols(c), nonZeroCount(0) {
+        if (r <= 0 || c <= 0) {
+            throw std::invalid_argument("Matrix dimensions must be positive");
+        }
+        elements.reserve(r * c / 10); // Reserve space assuming 10% sparsity
+    }
+    
+    /**
+     * Insert a non-zero element into the sparse matrix
+     * @param row Row index (0-based)
+     * @param col Column index (0-based)
+     * @param value Value to insert
+     */
+    void insert(int row, int col, int value) {
+        if (row < 0 || row >= rows || col < 0 || col >= cols) {
+            throw std::out_of_range("Index out of bounds");
+        }
+        
+        // Check if element already exists at this position
+        for (int i = 0; i < nonZeroCount; i++) {
+            if (elements[i].row == row && elements[i].col == col) {
+                if (value == 0) {
+                    // Remove element if value is 0
+                    elements.erase(elements.begin() + i);
+                    nonZeroCount--;
+                } else {
+                    elements[i].value = value;
+                }
+                return;
+            }
+        }
+        
+        // Add new element only if value is non-zero
+        if (value != 0) {
+            elements.push_back(Element(row, col, value));
+            nonZeroCount++;
+        }
+    }
+    
+    /**
+     * Get value at specified position
+     * @param row Row index
+     * @param col Column index
+     * @return Value at position (0 if not found)
+     */
+    int getValue(int row, int col) const {
+        if (row < 0 || row >= rows || col < 0 || col >= cols) {
+            return 0;
+        }
+        
+        for (int i = 0; i < nonZeroCount; i++) {
+            if (elements[i].row == row && elements[i].col == col) {
+                return elements[i].value;
+            }
+        }
+        return 0; // Return 0 if element not found (sparse matrix property)
+    }
+    
+    /**
+     * Display the sparse matrix in triplet format (row, col, value)
+     */
+    void displayTriplet() const {
+        std::cout << "\nSparse Matrix in Triplet Format:" << std::endl;
+        std::cout << "Dimensions: " << rows << "x" << cols << std::endl;
+        std::cout << "Non-zero elements: " << nonZeroCount << std::endl;
+        std::cout << std::setw(5) << "Row" << std::setw(5) << "Col" << std::setw(8) << "Value" << std::endl;
+        std::cout << "------------------------" << std::endl;
+        
+        for (int i = 0; i < nonZeroCount; i++) {
+            std::cout << std::setw(5) << elements[i].row 
+                      << std::setw(5) << elements[i].col 
+                      << std::setw(8) << elements[i].value << std::endl;
+        }
+        std::cout << std::endl;
+    }
+    
+    /**
+     * Display the full matrix (including zeros)
+     */
+    void displayMatrix() const {
+        std::cout << "\nFull Matrix Representation:" << std::endl;
+        for (int i = 0; i < rows; i++) {
+            for (int j = 0; j < cols; j++) {
+                std::cout << std::setw(6) << getValue(i, j);
+            }
+            std::cout << std::endl;
+        }
+        std::cout << std::endl;
+    }
+    
+    /**
+     * Add two sparse matrices
+     * @param other The other sparse matrix to add
+     * @return New sparse matrix containing the sum
+     */
+    SparseMatrix add(const SparseMatrix& other) const {
+        if (rows != other.rows || cols != other.cols) {
+            throw std::invalid_argument("Matrix dimensions don't match for addition");
+        }
+        
+        SparseMatrix result(rows, cols);
+        
+        // Add all elements from first matrix
+        for (int i = 0; i < nonZeroCount; i++) {
+            result.insert(elements[i].row, elements[i].col, elements[i].value);
+        }
+        
+        // Add all elements from second matrix
+        for (int i = 0; i < other.nonZeroCount; i++) {
+            int currentValue = result.getValue(other.elements[i].row, other.elements[i].col);
+            int newValue = currentValue + other.elements[i].value;
+            result.insert(other.elements[i].row, other.elements[i].col, newValue);
+        }
+        
+        return result;
+    }
+    
+    /**
+     * Multiply two sparse matrices
+     * @param other The other sparse matrix to multiply
+     * @return New sparse matrix containing the product
+     */
+    SparseMatrix multiply(const SparseMatrix& other) const {
+        if (cols != other.rows) {
+            throw std::invalid_argument("Matrix dimensions incompatible for multiplication");
+        }
+        
+        SparseMatrix result(rows, other.cols);
+        
+        // For each element in first matrix
+        for (int i = 0; i < nonZeroCount; i++) {
+            int row1 = elements[i].row;
+            int col1 = elements[i].col;
+            int val1 = elements[i].value;
+            
+            // Find matching elements in second matrix
+            for (int j = 0; j < other.nonZeroCount; j++) {
+                int row2 = other.elements[j].row;
+                int col2 = other.elements[j].col;
+                int val2 = other.elements[j].value;
+                
+                if (col1 == row2) {
+                    int currentValue = result.getValue(row1, col2);
+                    result.insert(row1, col2, currentValue + val1 * val2);
+                }
+            }
+        }
+        
+        return result;
+    }
+    
+    /**
+     * Transpose the sparse matrix
+     * @return New sparse matrix that is the transpose
+     */
+    SparseMatrix transpose() const {
+        SparseMatrix result(cols, rows); // Swap dimensions
+        
+        for (int i = 0; i < nonZeroCount; i++) {
+            result.insert(elements[i].col, elements[i].row, elements[i].value);
+        }
+        
+        return result;
+    }
+    
+    /**
+     * Get matrix dimensions
+     */
+    void getDimensions(int& r, int& c) const {
+        r = rows;
+        c = cols;
+    }
+    
+    /**
+     * Get number of non-zero elements
+     */
+    int getNonZeroCount() const {
+        return nonZeroCount;
+    }
+    
+    /**
+     * Calculate space efficiency
+     * @return Percentage of space saved compared to regular matrix
+     */
+    double getSpaceEfficiency() const {
+        int totalElements = rows * cols;
+        if (totalElements == 0) return 100.0;
+        
+        return (1.0 - (double)nonZeroCount / totalElements) * 100.0;
+    }
+    
+    /**
+     * Check if matrix is empty
+     */
+    bool isEmpty() const {
+        return nonZeroCount == 0;
+    }
+    
+    /**
+     * Clear all elements from the matrix
+     */
+    void clear() {
+        elements.clear();
+        nonZeroCount = 0;
+    }
+};
+
+/**
+ * Function to create a sample sparse matrix for testing
+ */
+SparseMatrix createSampleMatrix() {
+    SparseMatrix matrix(5, 5);
+    
+    // Insert some sample values
+    matrix.insert(0, 0, 5);
+    matrix.insert(0, 4, 3);
+    matrix.insert(1, 1, 8);
+    matrix.insert(2, 2, 4);
+    matrix.insert(3, 0, 2);
+    matrix.insert(3, 3, 7);
+    matrix.insert(4, 1, 6);
+    matrix.insert(4, 4, 9);
+    
+    return matrix;
+}
+
+/**
+ * Main function to demonstrate sparse matrix operations
+ */
+int main() {
+    try {
+        std::cout << "=== Sparse Matrix Implementation Demo ===" << std::endl;
+        
+        // Create first sparse matrix
+        std::cout << "\n1. Creating first sparse matrix (5x5):" << std::endl;
+        SparseMatrix matrix1 = createSampleMatrix();
+        matrix1.displayTriplet();
+        matrix1.displayMatrix();
+        
+        // Create second sparse matrix
+        std::cout << "\n2. Creating second sparse matrix (5x5):" << std::endl;
+        SparseMatrix matrix2(5, 5);
+        matrix2.insert(0, 0, 1);
+        matrix2.insert(1, 1, 2);
+        matrix2.insert(2, 2, 3);
+        matrix2.insert(3, 3, 4);
+        matrix2.insert(4, 4, 5);
+        matrix2.displayTriplet();
+        
+        // Test addition
+        std::cout << "\n3. Matrix Addition (matrix1 + matrix2):" << std::endl;
+        SparseMatrix sum = matrix1.add(matrix2);
+        sum.displayTriplet();
+        sum.displayMatrix();
+        
+        // Test transpose
+        std::cout << "\n4. Transpose of first matrix:" << std::endl;
+        SparseMatrix transposed = matrix1.transpose();
+        transposed.displayTriplet();
+        transposed.displayMatrix();
+        
+        // Test multiplication
+        std::cout << "\n5. Matrix Multiplication (matrix1 * matrix2):" << std::endl;
+        SparseMatrix product = matrix1.multiply(matrix2);
+        product.displayTriplet();
+        product.displayMatrix();
+        
+        // Display space efficiency
+        std::cout << "\n6. Space Efficiency Analysis:" << std::endl;
+        std::cout << "Matrix 1 - Space saved: " << std::fixed << std::setprecision(2) 
+                  << matrix1.getSpaceEfficiency() << "%" << std::endl;
+        std::cout << "Matrix 2 - Space saved: " << std::fixed << std::setprecision(2) 
+                  << matrix2.getSpaceEfficiency() << "%" << std::endl;
+        
+        // Test individual element access
+        std::cout << "\n7. Individual Element Access:" << std::endl;
+        std::cout << "matrix1[0][0] = " << matrix1.getValue(0, 0) << std::endl;
+        std::cout << "matrix1[2][3] = " << matrix1.getValue(2, 3) << " (should be 0)" << std::endl;
+        
+        // Test updating elements
+        std::cout << "\n8. Updating Elements:" << std::endl;
+        matrix1.insert(2, 3, 15);
+        std::cout << "After inserting 15 at [2][3]:" << std::endl;
+        matrix1.displayTriplet();
+        
+    } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << std::endl;
+        return 1;
+    }
+    
+    return 0;
+}
